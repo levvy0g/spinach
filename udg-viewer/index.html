@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Unit-distance graphs from the Hadwiger–Nelson search</title>
+<meta name="claude:search" content="Hadwiger-Nelson unit-distance graph viewer: three graphs drawn with every edge, their proper colourings, live checks of edge length and colour clashes">
+<!--
+VOICE: plain and exact. Says what each graph proves and what it does not.
+IDEA: let the reader see the real graph: every segment is length 1 and no edge joins two dots of the same colour.
+PICTURE: the graph itself, full width. Edges are hairlines and vertices are dots coloured by colour class.
+COLOUR: neutral surfaces. Six validated categorical hues are used only for colour classes.
+TYPE: system sans, with tabular numerals for counts.
+LAYOUT: header, tabs, stats row, canvas, legend and notes in a single column that works at 400px.
+-->
+<style>
+.viz-root{color-scheme:light;--surface-0:#f6f6f4;--surface-1:#ffffff;--line:#e2e2de;--text-primary:#191919;--text-secondary:#666666;--edge:25,25,25;
+--s1:#257de0;--s2:#f47230;--s3:#00b894;--s4:#f2a600;--s5:#ee7fac;--s6:#008a17}
+@media (prefers-color-scheme:dark){:root:where(:not([data-theme="light"])) .viz-root{color-scheme:dark;--surface-0:#111111;--surface-1:#191919;--line:#2e2e2e;--text-primary:#efefef;--text-secondary:#9c9c9c;--edge:239,239,239;
+--s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--s5:#e24d8b;--s6:#0aac23}}
+:root[data-theme="dark"] .viz-root{color-scheme:dark;--surface-0:#111111;--surface-1:#191919;--line:#2e2e2e;--text-primary:#efefef;--text-secondary:#9c9c9c;--edge:239,239,239;
+--s1:#338ced;--s2:#e76624;--s3:#00a888;--s4:#d28e05;--s5:#e24d8b;--s6:#0aac23}
+*{box-sizing:border-box}
+html,body{margin:0}
+.viz-root{min-height:100vh;background:var(--surface-0);color:var(--text-primary);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;padding:20px 16px 40px}
+.wrap{max-width:1100px;margin:0 auto}
+h1{font-size:22px;line-height:1.25;margin:0 0 6px;font-weight:650}
+.lede{margin:0 0 16px;color:var(--text-secondary);max-width:70ch}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.tabs button,.tools button,.chip{font:inherit;font-size:14px;color:var(--text-primary);background:var(--surface-1);border:1px solid var(--line);border-radius:8px;padding:6px 12px;cursor:pointer}
+.tabs button[aria-selected="true"]{border-color:var(--text-primary);font-weight:600}
+.cap{margin:0 0 12px;max-width:80ch}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-bottom:10px}
+.tile{background:var(--surface-1);border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+.tile b{display:block;font-size:20px;font-variant-numeric:tabular-nums;font-weight:600}
+.tile span{font-size:12.5px;color:var(--text-secondary)}
+.tools{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-bottom:8px;font-size:14px}
+.tools label{display:flex;gap:6px;align-items:center;cursor:pointer}
+.stage{position:relative;background:var(--surface-1);border:1px solid var(--line);border-radius:12px;overflow:hidden;height:min(72vh,680px);min-height:320px;touch-action:none}
+canvas{display:block;width:100%;height:100%;cursor:grab}
+canvas.drag{cursor:grabbing}
+.msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--text-secondary);pointer-events:none}
+.tip{position:absolute;pointer-events:none;background:var(--surface-0);border:1px solid var(--line);border-radius:6px;padding:3px 8px;font-size:12.5px;white-space:nowrap;display:none;font-variant-numeric:tabular-nums}
+.legend{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.chip{display:flex;gap:8px;align-items:center;font-variant-numeric:tabular-nums}
+.chip i{width:12px;height:12px;border-radius:50%;display:inline-block}
+.chip[aria-pressed="true"]{border-color:var(--text-primary);font-weight:600}
+.sel{min-height:1.5em;margin:4px 0 12px}
+.hint{font-size:13px;color:var(--text-secondary)}
+details{margin:8px 0 16px}
+table{border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:14px;margin-top:6px}
+td,th{border-bottom:1px solid var(--line);padding:4px 14px 4px 0;text-align:right}
+td:first-child,th:first-child{text-align:left}
+.notes{font-size:14px;color:var(--text-secondary);max-width:80ch;border-top:1px solid var(--line);padding-top:12px}
+</style>
+</head>
+<body>
+<main class="viz-root"><div class="wrap">
+<h1>Unit-distance graphs from our Hadwiger–Nelson search</h1>
+<p class="lede">Each picture is a real graph in the plane. Every drawn segment has length exactly 1, and the dots are coloured so that no segment joins two dots of the same colour. Drag to pan, scroll or pinch to zoom, and click a dot to see its neighbours.</p>
+<div class="tabs" role="tablist" id="tabs"></div>
+<p class="cap" id="cap"></p>
+<div class="stats" id="stats"></div>
+<div class="tools">
+  <label><input type="checkbox" id="optCol" checked> Colours</label>
+  <label><input type="checkbox" id="optEdge" checked> Edges</label>
+  <button id="zin" aria-label="Zoom in">+</button><button id="zout" aria-label="Zoom out">−</button><button id="zreset">Reset view</button>
+</div>
+<div class="stage" id="stage"><canvas id="cv" role="img" aria-label="Unit-distance graph"></canvas><div class="msg" id="msg">Loading…</div><div class="tip" id="tip"></div></div>
+<div class="legend" id="legend" aria-label="Colour classes: click one to show only that class"></div>
+<p class="sel" id="sel"><span class="hint">Click a colour above to show only that class. It has no edges inside it. Click a dot to light up its neighbours.</span></p>
+<details><summary>Colour classes as a table</summary><table id="tbl"></table></details>
+<div class="notes">
+<p><b>What this does not show.</b> None of these graphs needs 7 colours, so none of them settles the Hadwiger–Nelson problem. The plane is known to need at least 5 colours (de Grey, 2018) and at most 7. Our goal, a unit-distance graph that cannot be 6-coloured, was not reached.</p>
+<p><b>How the numbers above are made.</b> The tiles are recomputed in your browser from the data files: the clash count checks every edge's two colours, and the length check measures every edge. Points have exact coordinates in the cyclotomic field ℚ(ζ₄₂), where every edge has length exactly 1. This page stores them rounded to 5 decimals, so measured lengths differ from 1 by about 10⁻⁵.</p>
+</div>
+</div></main>
+<script>
+const GRAPHS = [
+  {key:'w40447', tab:'Our wheel graph · 40,447', file:'w40447.json',
+   cap:'Our own construction: a wheel-shaped unit-distance graph with two-fold mirror symmetry (D₂), built in this project as a candidate for needing 7 colours. It does not need 7: our wave-placement search found the 6-colouring shown, with no clashes.'},
+  {key:'s7834', tab:'Growth stage · 7,834', file:'s7834.json',
+   cap:'A stage of the Heule–Przybocki growth process, built by our re-implementation. Our SAT search found the 5-colouring shown. The next stage (9,374 vertices) is still open: we do not know if it needs 6 colours.'},
+  {key:'p17', tab:'Stage P17 · 806', file:'p17.json',
+   cap:'An early Heule–Przybocki stage, rebuilt here. A SAT solver (CaDiCaL, 2,119 s) proved it cannot be coloured with 4 colours, so it needs exactly 5. The colouring shown uses 5.'}
+];
+const $ = id => document.getElementById(id);
+const cv = $('cv'), ctx = cv.getContext('2d'), root = document.querySelector('.viz-root');
+const cache = {}; let D = null, cur = null, sel = -1, iso = -1, hover = -1;
+let view = {s:1, tx:0, ty:0};
+const css = n => getComputedStyle(root).getPropertyValue(n).trim();
+const fmt = n => n.toLocaleString('en-US');
+
+function prep(j){
+  const n = j.x.length, m = j.e.length/2;
+  const x = Float64Array.from(j.x), y = Float64Array.from(j.y), e = Uint32Array.from(j.e), c = Uint8Array.from(j.c);
+  const k = Math.max(...c) + 1, deg = new Uint32Array(n), size = new Array(k).fill(0), inner = new Array(k).fill(0);
+  let mono = 0, dev = 0, r = 0;
+  for (let i = 0; i < n; i++){ size[c[i]]++; r = Math.max(r, Math.hypot(x[i], y[i])); }
+  for (let t = 0; t < m; t++){
+    const a = e[2*t], b = e[2*t+1]; deg[a]++; deg[b]++;
+    if (c[a] === c[b]){ mono++; inner[c[a]]++; }
+    dev = Math.max(dev, Math.abs(Math.hypot(x[a]-x[b], y[a]-y[b]) - 1));
+  }
+  const off = new Uint32Array(n+1); for (let i = 0; i < n; i++) off[i+1] = off[i] + deg[i];
+  const fill = off.slice(0, n), adj = new Uint32Array(2*m);
+  for (let t = 0; t < m; t++){ const a = e[2*t], b = e[2*t+1]; adj[fill[a]++] = b; adj[fill[b]++] = a; }
+  return {n, m, x, y, e, c, k, size, inner, mono, dev, r, off, adj, maxdeg: Math.max(...deg)};
+}
+
+async function show(key){
+  const g = GRAPHS.find(g => g.key === key); cur = key; sel = -1; iso = -1; view = {s:1, tx:0, ty:0};
+  document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.key === key));
+  $('cap').textContent = g.cap; $('msg').textContent = 'Loading…'; $('msg').style.display = 'flex';
+  D = null; draw();
+  try { if (!cache[key]) cache[key] = prep(await (await fetch(g.file)).json()); }
+  catch (err) { $('msg').textContent = 'Could not load ' + g.file; return; }
+  if (cur !== key) return;
+  D = cache[key]; $('msg').style.display = 'none';
+  const t = [[fmt(D.n),'vertices'],[fmt(D.m),'unit-length edges'],[D.k,'colours used'],
+             [fmt(D.mono),'same-colour edges (checked live)'],[D.dev.toExponential(1),'largest |length − 1| (rounded data)'],
+             [(2*D.m/D.n).toFixed(1),'average neighbours per vertex']];
+  $('stats').innerHTML = t.map(([v,l]) => `<div class="tile"><b>${v}</b><span>${l}</span></div>`).join('');
+  $('legend').innerHTML = D.size.map((s,i) => `<button class="chip" aria-pressed="false" data-c="${i}"><i style="background:var(--s${i+1})"></i>Colour ${i+1} · ${fmt(s)}</button>`).join('');
+  $('tbl').innerHTML = '<tr><th>Colour</th><th>Vertices</th><th>Edges inside the class</th></tr>' +
+    D.size.map((s,i) => `<tr><td>Colour ${i+1}</td><td>${fmt(s)}</td><td>${fmt(D.inner[i])}</td></tr>`).join('');
+  cv.setAttribute('aria-label', `${g.tab}: ${fmt(D.n)} vertices, ${fmt(D.m)} unit edges, ${D.k} colours, ${D.mono} clashes`);
+  setSel(-1); draw();
+}
+
+function geom(){
+  const W = cv.clientWidth, H = cv.clientHeight, sc = view.s * Math.min(W, H) / (2 * D.r * 1.06);
+  return {W, H, sc, ox: W/2 + view.tx, oy: H/2 + view.ty};
+}
+let queued = false;
+function draw(){ if (!queued){ queued = true; requestAnimationFrame(render); } }
+function render(){
+  queued = false;
+  const dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
+  if (cv.width !== Math.round(W*dpr) || cv.height !== Math.round(H*dpr)){ cv.width = Math.round(W*dpr); cv.height = Math.round(H*dpr); }
+  ctx.setTransform(dpr,0,0,dpr,0,0); ctx.clearRect(0,0,W,H);
+  if (!D) return;
+  const {sc, ox, oy} = geom(), X = D.x, Y = D.y, e = D.e, edge = css('--edge');
+  const px = i => ox + X[i]*sc, py = i => oy - Y[i]*sc;
+  const dim = sel >= 0 || iso >= 0;
+  if ($('optEdge').checked){
+    const a0 = Math.min(0.6, 25/Math.sqrt(D.m) * Math.sqrt(view.s)) * (dim ? 0.35 : 1);
+    ctx.strokeStyle = `rgba(${edge},${a0})`; ctx.lineWidth = 1; ctx.beginPath();
+    for (let t = 0; t < D.m; t++){
+      const a = e[2*t], b = e[2*t+1], ax = px(a), ay = py(a), bx = px(b), by = py(b);
+      if ((ax<0&&bx<0)||(ax>W&&bx>W)||(ay<0&&by<0)||(ay>H&&by>H)) continue;
+      ctx.moveTo(ax, ay); ctx.lineTo(bx, by);
+    }
+    ctx.stroke();
+  }
+  const rad = Math.min(7, (D.n < 2000 ? 3.2 : D.n < 20000 ? 1.8 : 1.3) * Math.sqrt(view.s));
+  const cols = Array.from({length: D.k}, (_, i) => css('--s'+(i+1))), neutral = css('--text-secondary');
+  for (let c = 0; c < D.k; c++){
+    const faint = iso >= 0 && iso !== c;
+    ctx.globalAlpha = faint ? 0.12 : (sel >= 0 ? 0.45 : 1);
+    ctx.fillStyle = $('optCol').checked ? cols[c] : neutral; ctx.beginPath();
+    for (let i = 0; i < D.n; i++){
+      if (D.c[i] !== c) continue; const x = px(i), y = py(i);
+      if (x < -9 || x > W+9 || y < -9 || y > H+9) continue;
+      ctx.moveTo(x+rad, y); ctx.arc(x, y, rad, 0, 6.2832);
+    }
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  if (sel >= 0){
+    const fg = css('--text-primary'), r2 = Math.max(rad+1.5, 4);
+    ctx.strokeStyle = fg; ctx.lineWidth = 2; ctx.beginPath();
+    for (let q = D.off[sel]; q < D.off[sel+1]; q++){ const j = D.adj[q]; ctx.moveTo(px(sel), py(sel)); ctx.lineTo(px(j), py(j)); }
+    ctx.stroke();
+    for (let q = D.off[sel]; q <= D.off[sel+1]; q++){
+      const j = q < D.off[sel+1] ? D.adj[q] : sel;
+      ctx.beginPath(); ctx.arc(px(j), py(j), j === sel ? r2+2 : r2, 0, 6.2832);
+      ctx.fillStyle = $('optCol').checked ? cols[D.c[j]] : neutral; ctx.fill();
+      ctx.lineWidth = 2; ctx.strokeStyle = css('--surface-1'); ctx.stroke();
+      if (j === sel){ ctx.beginPath(); ctx.arc(px(j), py(j), r2+5, 0, 6.2832); ctx.strokeStyle = fg; ctx.stroke(); }
+    }
+  }
+}
+
+function nearest(mx, my){
+  if (!D) return -1; const {sc, ox, oy} = geom(); let best = -1, bd = 100;
+  for (let i = 0; i < D.n; i++){
+    if (iso >= 0 && D.c[i] !== iso) continue;
+    const dx = ox + D.x[i]*sc - mx, dy = oy - D.y[i]*sc - my, d = dx*dx + dy*dy;
+    if (d < bd){ bd = d; best = i; }
+  }
+  return best;
+}
+function setSel(i){
+  sel = i;
+  if (i < 0){ $('sel').innerHTML = '<span class="hint">Click a colour above to show only that class. It has no edges inside it. Click a dot to light up its neighbours.</span>'; return; }
+  let lo = 9, hi = 0, same = 0;
+  for (let q = D.off[i]; q < D.off[i+1]; q++){
+    const j = D.adj[q], d = Math.hypot(D.x[i]-D.x[j], D.y[i]-D.y[j]);
+    lo = Math.min(lo, d); hi = Math.max(hi, d); if (D.c[j] === D.c[i]) same++;
+  }
+  const k = D.off[i+1] - D.off[i];
+  $('sel').textContent = `Vertex ${fmt(i)} has colour ${D.c[i]+1} and ${k} neighbours, all at distance ${lo.toFixed(5)}–${hi.toFixed(5)}. ` +
+    (same ? `${same} of them share its colour.` : `None of them has colour ${D.c[i]+1}.`);
+}
+
+function zoomAt(f, mx, my){
+  const W = cv.clientWidth, H = cv.clientHeight, s2 = Math.min(400, Math.max(0.5, view.s * f)), g = s2 / view.s;
+  view.tx = mx - W/2 - (mx - W/2 - view.tx) * g; view.ty = my - H/2 - (my - H/2 - view.ty) * g; view.s = s2; draw();
+}
+const pts = new Map(); let moved = 0, pinch0 = 0;
+cv.addEventListener('pointerdown', ev => { cv.setPointerCapture(ev.pointerId); pts.set(ev.pointerId, [ev.offsetX, ev.offsetY]); moved = 0; cv.classList.add('drag');
+  if (pts.size === 2){ const [a, b] = [...pts.values()]; pinch0 = Math.hypot(a[0]-b[0], a[1]-b[1]); } });
+cv.addEventListener('pointermove', ev => {
+  const p = pts.get(ev.pointerId);
+  if (!p){ const i = nearest(ev.offsetX, ev.offsetY); const tip = $('tip');
+    if (i >= 0){ tip.style.display = 'block'; tip.textContent = `Vertex ${fmt(i)} · colour ${D.c[i]+1} · ${D.off[i+1]-D.off[i]} neighbours`;
+      tip.style.left = Math.min(ev.offsetX + 12, cv.clientWidth - tip.offsetWidth - 4) + 'px'; tip.style.top = (ev.offsetY + 14) + 'px'; }
+    else tip.style.display = 'none'; return; }
+  const dx = ev.offsetX - p[0], dy = ev.offsetY - p[1]; pts.set(ev.pointerId, [ev.offsetX, ev.offsetY]); moved += Math.abs(dx) + Math.abs(dy);
+  if (pts.size === 2){ const [a, b] = [...pts.values()], d = Math.hypot(a[0]-b[0], a[1]-b[1]);
+    if (pinch0) zoomAt(d / pinch0, (a[0]+b[0])/2, (a[1]+b[1])/2); pinch0 = d; }
+  else { view.tx += dx; view.ty += dy; draw(); }
+});
+const up = ev => { pts.delete(ev.pointerId); cv.classList.remove('drag'); pinch0 = 0;
+  if (ev.type === 'pointerup' && moved < 5 && D && pts.size === 0){ const i = nearest(ev.offsetX, ev.offsetY); setSel(i === sel ? -1 : i); draw(); } };
+cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+cv.addEventListener('pointerleave', () => $('tip').style.display = 'none');
+cv.addEventListener('wheel', ev => { ev.preventDefault(); zoomAt(Math.exp(-ev.deltaY * 0.0015), ev.offsetX, ev.offsetY); }, {passive: false});
+$('zin').onclick = () => zoomAt(1.5, cv.clientWidth/2, cv.clientHeight/2);
+$('zout').onclick = () => zoomAt(1/1.5, cv.clientWidth/2, cv.clientHeight/2);
+$('zreset').onclick = () => { view = {s:1, tx:0, ty:0}; draw(); };
+$('optCol').onchange = $('optEdge').onchange = draw;
+$('legend').onclick = ev => { const b = ev.target.closest('.chip'); if (!b) return; const c = +b.dataset.c; iso = iso === c ? -1 : c;
+  document.querySelectorAll('.chip').forEach(x => x.setAttribute('aria-pressed', +x.dataset.c === iso));
+  if (iso >= 0){ setSel(-1); $('sel').textContent = `Showing colour ${iso+1} only: ${fmt(D.size[iso])} vertices and ${fmt(D.inner[iso])} edges between them, so no two of them are at distance 1.`; }
+  else setSel(-1); draw(); };
+$('tabs').innerHTML = GRAPHS.map(g => `<button role="tab" data-key="${g.key}">${g.tab}</button>`).join('');
+$('tabs').onclick = ev => { const b = ev.target.closest('button'); if (b) show(b.dataset.key); };
+new ResizeObserver(draw).observe(cv);
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw);
+new MutationObserver(draw).observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
+show('w40447');
+</script>
+</body>
+</html>
